@@ -97,6 +97,8 @@ createApp({
     const ledger = ref([]);
     const congestionRows = ref([]);
     const imbalanceRows = ref([]);
+    const meterGate = ref(null);
+    const meterForm = ref({ meter_id: "M-001", energy_mwh: 0 });
     const marketDays = ref([]);
     const units = ref([]);
     const participantRows = ref([]);
@@ -112,6 +114,15 @@ createApp({
 
     const canDispatch = computed(() => role.value === "dispatcher");
     const canTrade = computed(() => role.value === "trader" || role.value === "dispatcher");
+
+    const meterGateTone = computed(() => {
+      const g = meterGate.value;
+      if (!g || !g.connected) return "offline";
+      return "online";
+    });
+    const meterFormalReady = computed(
+      () => !!meterGate.value && meterGate.value.connected === true
+    );
 
     const boardKpis = computed(() => {
       if (!board.value) return [];
@@ -230,6 +241,19 @@ createApp({
     async function loadPeriodBoard() {
       if (!selectedPeriod.value) return;
       board.value = await api.dashboard(selectedPeriod.value);
+      if (board.value && board.value.meter_gate) {
+        meterGate.value = board.value.meter_gate;
+      }
+      await loadMeterGate();
+    }
+    async function loadMeterGate(periodId) {
+      const pid = periodId ?? imbForm.value.period_id ?? selectedPeriod.value;
+      if (!pid) return;
+      try {
+        meterGate.value = await api.meterGate(pid);
+      } catch (e) {
+        meterGate.value = null;
+      }
     }
     async function loadRuns() {
       clearingRuns.value = (await api.runs()).items;
@@ -245,7 +269,10 @@ createApp({
       congestionRows.value = (await api.congestion()).items;
     }
     async function loadImbalance() {
-      imbalanceRows.value = (await api.imbalance()).items;
+      const pid = imbForm.value.period_id || selectedPeriod.value;
+      const data = await api.imbalance(pid);
+      imbalanceRows.value = data.items;
+      if (data.meter_gate) meterGate.value = data.meter_gate;
     }
     async function loadCalendar() {
       marketDays.value = (await api.days()).items;
@@ -306,6 +333,7 @@ createApp({
         flashOk("正式结算已入账");
         await loadLedger();
         await loadPeriodBoard();
+        await loadAudits();
       } catch (e) {
         flashErr(e);
       }
@@ -347,8 +375,25 @@ createApp({
     async function assessFormal() {
       try {
         await api.post("/api/imbalance/assess_formal", imbForm.value);
-        flashOk("正式考核已入账");
+        flashOk("正式考核已入账（同交易日实测接通）");
         await loadImbalance();
+        await loadPeriodBoard();
+      } catch (e) {
+        flashErr(e);
+      }
+    }
+    async function ingestMeter() {
+      try {
+        await api.ingestMeter({
+          period_id: selectedPeriod.value,
+          unit_code: "U-TH-01",
+          meter_id: meterForm.value.meter_id,
+          energy_mwh: Number(meterForm.value.energy_mwh || 0),
+        });
+        flashOk("表计实测已接入，接通态转真");
+        await loadMeterGate();
+        await loadPeriodBoard();
+        await loadAudits();
       } catch (e) {
         flashErr(e);
       }
@@ -402,6 +447,10 @@ createApp({
       congestionRows,
       imbalanceRows,
       imbForm,
+      meterGate,
+      meterGateTone,
+      meterFormalReady,
+      meterForm,
       marketDays,
       units,
       participantRows,
@@ -423,6 +472,8 @@ createApp({
       barWidth,
       lockRow,
       assessFormal,
+      ingestMeter,
+      loadMeterGate,
       tryScada,
       tryCim,
     };

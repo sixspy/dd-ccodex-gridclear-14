@@ -116,13 +116,30 @@ def test_congestion_lock_blocks_formal_imbalance():
         json={"period_id": pid, "assessed_mwh": 12.5, "penalty_yuan": 3000},
     )
     assert blocked.status_code == 409
+    c.post(
+        "/api/stubs/scada_meter_bridge/ingest",
+        headers=h,
+        json={
+            "period_id": pid,
+            "unit_code": "U-TH-01",
+            "meter_id": "M-001",
+            "energy_mwh": 12.5,
+        },
+    )
     c.post(f"/api/congestion/{pid}/lock", headers=h, json={"remark": "断面越限"})
     ok = c.post(
         "/api/imbalance/assess_formal",
         headers=h,
-        json={"period_id": pid, "assessed_mwh": 12.5, "penalty_yuan": 3000},
+        json={
+            "period_id": pid,
+            "assessed_mwh": 12.5,
+            "penalty_yuan": 3000,
+            "telemetry_period_id": pid,
+            "meter_id": "M-001",
+        },
     )
     assert ok.status_code == 200
+    assert ok.json()["telemetry_source"] == "actual"
 
 
 def test_settlement_draft_and_promote():

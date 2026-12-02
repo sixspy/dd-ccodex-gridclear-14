@@ -177,6 +177,22 @@ CREATE TABLE IF NOT EXISTS imbalance_assessments(
   assessment_kind TEXT NOT NULL,
   created_at TEXT NOT NULL,
   created_by TEXT NOT NULL,
+  telemetry_period_id INTEGER,
+  telemetry_source TEXT,
+  telemetry_date TEXT,
+  FOREIGN KEY(period_id) REFERENCES delivery_periods(id)
+);
+
+CREATE TABLE IF NOT EXISTS meter_telemetry(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  period_id INTEGER NOT NULL,
+  trade_date TEXT NOT NULL,
+  unit_code TEXT NOT NULL,
+  meter_id TEXT NOT NULL,
+  energy_mwh REAL NOT NULL,
+  source TEXT NOT NULL,
+  captured_at TEXT NOT NULL,
+  note TEXT,
   FOREIGN KEY(period_id) REFERENCES delivery_periods(id)
 );
 
@@ -206,6 +222,12 @@ CREATE TABLE IF NOT EXISTS row_locks(
   acquired_at TEXT NOT NULL,
   ttl_seconds INTEGER NOT NULL DEFAULT 300
 );
+
+-- 甲路口径的持久背板：同一时段仅许一行正式偏差考核。
+-- 即便互斥段因释放时序被后来者抢入，库层仍拒第二行，杜绝无锁双成。
+CREATE UNIQUE INDEX IF NOT EXISTS ux_imbalance_formal_per_period
+  ON imbalance_assessments(period_id)
+  WHERE assessment_kind='formal';
 """
 
 
@@ -385,9 +407,25 @@ def seed_gate_rows(conn: sqlite3.Connection) -> None:
         )
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    """老库补列：遥测来源三列落于 imbalance_assessments。"""
+    cols = {
+        r["name"]
+        for r in conn.execute("PRAGMA table_info(imbalance_assessments)").fetchall()
+    }
+    for name, decl in (
+        ("telemetry_period_id", "INTEGER"),
+        ("telemetry_source", "TEXT"),
+        ("telemetry_date", "TEXT"),
+    ):
+        if name not in cols:
+            conn.execute(f"ALTER TABLE imbalance_assessments ADD COLUMN {name} {decl}")
+
+
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         seed_users(conn)
         seed_market(conn)
         seed_participants_and_units(conn)

@@ -7,6 +7,7 @@ export const auditView = `
       <strong>{{ a.actor }}</strong>
       <span>{{ a.action }}</span>
       <code>{{ a.target }}</code>
+      <em v-if="a.detail_json" class="muted">{{ a.detail_json }}</em>
     </li>
   </ul>
 </section>`;

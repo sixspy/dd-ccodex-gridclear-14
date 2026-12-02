@@ -48,7 +48,11 @@ export function createApi(tokenRef) {
     congestion: () => request("/api/congestion/status"),
     lockCongestion: (pid, remark) =>
       request(`/api/congestion/${pid}/lock`, { method: "POST", body: { remark } }),
-    imbalance: () => request("/api/imbalance/list"),
+    imbalance: (periodId) =>
+      request(periodId ? `/api/imbalance/list?period_id=${periodId}` : "/api/imbalance/list"),
+    meterGate: (periodId) => request(`/api/imbalance/meter_gate?period_id=${periodId}`),
+    ingestMeter: (payload) =>
+      request("/api/stubs/scada_meter_bridge/ingest", { method: "POST", body: payload }),
     audits: () => request("/api/audit/logs"),
     runs: () => request("/api/clearings/runs"),
   };

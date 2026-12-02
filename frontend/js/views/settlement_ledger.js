@@ -3,9 +3,12 @@ export const settlementLedgerView = `
   <header class="view-head"><h2>结算流水</h2><p class="muted">草案、升正与正式入账</p></header>
   <div class="toolbar">
     <select v-model.number="selectedPeriod"><option v-for="p in periods" :key="p.id" :value="p.id">{{p.period_code}}</option></select>
-    <button class="btn accent" v-if="canDispatch" @click="doPostFormal">正式结算回写</button>
+    <button class="btn accent" v-if="canDispatch" :disabled="meterGate && (meterGate.source==='cache' || meterGate.source==='stale')" @click="doPostFormal">正式结算回写</button>
     <button class="btn" v-if="canDispatch" @click="doPromote">草案升正</button>
   </div>
+  <p class="err" v-if="meterGate && (meterGate.source==='cache' || meterGate.source==='stale')">
+    表计遥测断流：缓存或跨日遥测不可冒充实测入账。
+  </p>
   <div class="ledger-summary">
     <span>正式条数 {{ formalCount }}</span>
     <span>草案条数 {{ draftCount }}</span>

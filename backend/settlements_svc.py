@@ -6,6 +6,7 @@ import json
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+import meter_gate as mg
 from auth import AuthHeader, require_dispatcher
 from db import connect, now_iso, sealed_snapshot_for_period, write_audit
 
@@ -14,6 +15,7 @@ router = APIRouter(tags=["settlements"])
 
 class FormalPostIn(BaseModel):
     period_id: int
+    telemetry_period_id: int | None = None
 
 
 class DraftIn(BaseModel):
@@ -117,6 +119,23 @@ def post_formal(body: FormalPostIn, authorization: AuthHeader):
         sealed = sealed_snapshot_for_period(conn, body.period_id)
         if not sealed:
             raise HTTPException(409, "未封存边际出清快照，禁止正式结算回写")
+
+        # 甲路：声明了遥测来源却无同交易日实测 -> 整笔拒写，缓存不得冒充实测入账。
+        if body.telemetry_period_id is not None:
+            try:
+                mg.resolve_formal_source(conn, body.period_id, body.telemetry_period_id)
+            except mg.TelemetryReject as rej:
+                mg.note_reject(conn, user, body.period_id, rej.payload)
+                raise HTTPException(409, rej.message)
+        else:
+            src = mg.meter_gate(conn, body.period_id).get("source")
+            if src in ("cache", "stale"):
+                mg.note_reject(
+                    conn, user, body.period_id, {"reason": f"{src}_telemetry"}
+                )
+                raise HTTPException(
+                    409, "表计遥测断流：缓存或跨日遥测不得冒充实测，禁止正式结算入账"
+                )
 
         before = conn.execute(
             """SELECT COUNT(*) c, COALESCE(SUM(energy_mwh),0) e

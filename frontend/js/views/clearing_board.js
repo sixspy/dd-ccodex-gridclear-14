@@ -10,6 +10,10 @@ export const clearingBoardView = `
     <button class="btn ghost" v-if="canDispatch" @click="doTrialRun">试算出清</button>
     <button class="btn" v-if="canDispatch" @click="doSealLatest">封存最近快照</button>
   </div>
+  <div class="meter-gate" :class="meterGateTone" v-if="board && board.meter_gate">
+    <span class="pill">表计遥测{{ board.meter_gate.connected ? '接通' : '断流' }}</span>
+    <code>{{ board.meter_gate.source }}</code>
+  </div>
   <div class="kpi-grid" v-if="board">
     <motion-card v-for="k in boardKpis" :key="k.label" :label="k.label" :value="k.value"/>
   </div>
